@@ -25,8 +25,33 @@ const ai_AUTO_RENAME_FOLDER_ID = "1vP-Y3TsLFDKbY4K79cks6mJVivnSdR7l";
 //    - GOOGLE_CHAT_SPACE_ID
 // ▲▲▲ 設定項目 ▲▲▲
 
-// Gemini APIのエンドポイントURL
-const ai_GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=";
+// Gemini APIのモデル名（呼び先は GEMINI_BASE_URL。下の ai_geminiFetch_）
+const ai_GEMINI_MODEL = "gemini-flash-latest";
+const ai_GEMINI_GOOGLE_BASE = "https://generativelanguage.googleapis.com";
+
+// 呼び先: スクリプトプロパティ GEMINI_BASE_URL（空なら Google）。末尾の / は落とす
+function ai_geminiBaseUrl_() {
+  const base = PropertiesService.getScriptProperties().getProperty('GEMINI_BASE_URL');
+  return String(base || ai_GEMINI_GOOGLE_BASE).replace(/\/+$/, '');
+}
+
+// キーは x-goog-api-key ヘッダーで渡す。窓口（Google 以外）なら HSP_GEMINI_KEY を使い、Google のキーは送らない
+function ai_geminiFetch_(model, googleApiKey, options) {
+  const base = ai_geminiBaseUrl_();
+  let key = googleApiKey;
+  if (base !== ai_GEMINI_GOOGLE_BASE) {
+    key = PropertiesService.getScriptProperties().getProperty('HSP_GEMINI_KEY') || '';
+  }
+  const opts = {};
+  const src = options || {};
+  for (const k in src) { if (Object.prototype.hasOwnProperty.call(src, k)) opts[k] = src[k]; }
+  const headers = {};
+  const srcHeaders = src.headers || {};
+  for (const h in srcHeaders) { if (Object.prototype.hasOwnProperty.call(srcHeaders, h)) headers[h] = srcHeaders[h]; }
+  if (key) headers['x-goog-api-key'] = key;
+  opts.headers = headers;
+  return UrlFetchApp.fetch(base + '/v1beta/models/' + model + ':generateContent', opts);
+}
 
 
 // --- Webアプリのメインエントリポイント ---
@@ -296,7 +321,7 @@ function ai_getSuggestedNameFromGemini(file) {
     const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
     if (!apiKey) return "エラー: APIキー未設定";
 
-    const response = UrlFetchApp.fetch(`${ai_GEMINI_API_URL}${apiKey}`, options);
+    const response = ai_geminiFetch_(ai_GEMINI_MODEL, apiKey, options);
     const result = JSON.parse(response.getContentText());
 
     if (result.candidates && result.candidates[0].content.parts[0].text) {
